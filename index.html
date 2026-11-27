@@ -1,0 +1,679 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DB Data Editor</title>
+<link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator_simple.min.css" rel="stylesheet">
+<script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f6fa; --panel: #fff; --sidebar: #fbfbfd;
+    --border: #e6e8ee; --border-strong: #d3d7e0;
+    --text: #151b26; --muted: #687385; --faint: #98a1b0;
+    --primary: #4f46e5; --primary-hover: #4338ca; --primary-soft: #eef0ff;
+    --ok: #15803d; --ok-soft: #e8f7ee; --warn: #b45309; --warn-soft: #fff6e5; --err: #b91c1c; --err-soft: #fdeeee;
+    --radius: 8px; --shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.07);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; height: 100vh; display: flex; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--bg); }
+  .i { width: 16px; height: 16px; flex: none; }
+
+  /* ---------- form controls ---------- */
+  input, select { padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 6px; font: inherit; background: #fff; color: inherit; outline: none; transition: border-color .15s, box-shadow .15s; }
+  input:focus, select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px #4f46e522; }
+
+  /* ---------- buttons ---------- */
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid var(--border-strong); border-radius: 6px; background: #fff; color: var(--text); cursor: pointer; font: inherit; font-weight: 500; white-space: nowrap; transition: background .15s, border-color .15s, color .15s; }
+  .btn:hover { background: #f3f4f8; }
+  .btn.sm { padding: 4px 10px; font-size: 12px; }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+  .btn.ghost:hover { background: #eef0f5; color: var(--text); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.primary:hover { background: var(--primary-hover); }
+  .btn.danger:hover { color: var(--err); border-color: #f3b4b4; background: var(--err-soft); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .count { background: #fff; color: var(--primary); border-radius: 999px; padding: 0 7px; font-size: 12px; font-weight: 700; }
+
+  /* ---------- sidebar ---------- */
+  aside { width: 264px; flex: none; display: flex; flex-direction: column; background: var(--sidebar); border-right: 1px solid var(--border); }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 16px; font-weight: 700; font-size: 15px; }
+  .logo { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--primary); color: #fff; }
+  .conn { margin: 0 12px 8px; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 10px; }
+  .conn-status { display: flex; gap: 8px; align-items: flex-start; }
+  .dot { width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--faint); flex: none; }
+  .dot.on { background: #22c55e; box-shadow: 0 0 0 3px #22c55e33; }
+  #connLabel { font-size: 12px; color: var(--muted); word-break: break-all; }
+  .conn .row { display: flex; gap: 6px; }
+  .conn .row .btn { flex: 1; justify-content: center; }
+  .side-label { margin: 12px 16px 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); display: flex; justify-content: space-between; }
+  aside select { margin: 0 12px; width: calc(100% - 24px); }
+  .search { position: relative; margin: 0 12px; }
+  .search .i { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--faint); }
+  .search input { width: 100%; padding-left: 32px; }
+  #tableList { list-style: none; margin: 6px 0 12px; padding: 0 8px; overflow-y: auto; flex: 1; }
+  #tableList li { padding: 7px 10px; border-radius: 6px; cursor: pointer; color: #333c4d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #tableList li:hover { background: #eef0f5; }
+  #tableList li.active { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+
+  /* ---------- main ---------- */
+  main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; }
+  header { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .crumb { font-size: 12px; color: var(--muted); min-height: 16px; }
+  .title-row { display: flex; align-items: center; gap: 10px; }
+  header h2 { margin: 0; font-size: 20px; font-weight: 650; }
+  .tag { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+  .group { display: flex; gap: 6px; padding-left: 8px; border-left: 1px solid var(--border); }
+  .group:first-child { padding-left: 0; border-left: none; }
+  main.no-table .needs-table { opacity: .45; pointer-events: none; }
+
+  #status { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); font-size: 13px; }
+  #status:empty { display: none; }
+  #status.ok { color: var(--ok); background: var(--ok-soft); border-color: #bfe6cc; }
+  #status.warn { color: var(--warn); background: var(--warn-soft); border-color: #f5d9a8; }
+  #status.err { color: var(--err); background: var(--err-soft); border-color: #f3c0c0; }
+
+  /* ---------- grid card ---------- */
+  .card { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); overflow: hidden; }
+  #grid { flex: 1; min-height: 0; }
+  .empty { flex: 1; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--muted); text-align: center; padding: 24px; }
+  .empty h3 { margin: 8px 0 0; color: var(--text); font-size: 16px; }
+  .empty p { margin: 0; }
+  .empty-icon { width: 56px; height: 56px; border-radius: 14px; display: grid; place-items: center; background: var(--primary-soft); color: var(--primary); }
+  .empty-icon .i { width: 26px; height: 26px; }
+  .card.is-empty #grid, .card.is-empty footer { display: none; }
+  .card.is-empty .empty { display: flex; }
+  .card footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-top: 1px solid var(--border); background: #fafbfc; font-size: 13px; color: var(--muted); }
+  .pager { display: flex; align-items: center; gap: 8px; }
+  #changes { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .chip.new { background: var(--ok-soft); color: var(--ok); }
+  .chip.dirty { background: var(--warn-soft); color: var(--warn); }
+  .chip.deleted { background: var(--err-soft); color: var(--err); }
+  .card.loading::before { content: ''; position: absolute; inset: 0; background: rgba(255,255,255,.55); z-index: 20; }
+  .card.loading::after { content: ''; position: absolute; top: 50%; left: 50%; width: 28px; height: 28px; margin: -14px; border: 3px solid var(--primary-soft); border-top-color: var(--primary); border-radius: 50%; animation: spin .7s linear infinite; z-index: 21; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---------- tabulator theme ---------- */
+  .tabulator { border: none; background: #fff; font-size: 13px; }
+  .tabulator .tabulator-header { border-bottom: 1px solid var(--border); background: #f8f9fb; color: #3b4455; }
+  .tabulator .tabulator-header .tabulator-col { background: #f8f9fb; border-right: 1px solid var(--border); }
+  .tabulator .tabulator-header .tabulator-col .tabulator-col-content { padding: 8px 10px; }
+  .tabulator .tabulator-header .tabulator-col .tabulator-col-title { font-weight: 600; }
+  .tabulator .tabulator-tableholder { background: #fff; }
+  .tabulator-row { border-bottom: 1px solid #f0f1f4; }
+  .tabulator-row.tabulator-row-even { background: #fcfcfe; }
+  .tabulator-row.tabulator-selectable:hover { background: #f4f5ff; }
+  .tabulator-row.tabulator-selected { background: #e3e6ff !important; }
+  .tabulator-row .tabulator-cell { padding: 7px 10px; border-right: 1px solid #f0f1f4; }
+  input.hf { width: 100%; padding: 4px 8px; font-size: 12px; font-weight: 400; border-radius: 5px; }
+  input.hf:not(:placeholder-shown) { border-color: var(--primary); background: var(--primary-soft); }
+  .tabulator .tabulator-row.new { background: #e7f8ed !important; box-shadow: inset 3px 0 0 #22c55e; }
+  .tabulator .tabulator-row.dirty { background: #fff8e1 !important; box-shadow: inset 3px 0 0 #f59e0b; }
+  .tabulator .tabulator-row.deleted { background: #fdecec !important; color: #9aa5b1; text-decoration: line-through; box-shadow: inset 3px 0 0 #ef4444; }
+  .tabulator .tabulator-cell.changed { background: #ffe08a; }
+  .tabulator .tabulator-cell.ro { color: #7b8794; font-style: italic; }
+
+  /* ---------- dialogs ---------- */
+  dialog { border: none; border-radius: 12px; padding: 0; box-shadow: 0 20px 50px rgba(16,24,40,.25); color: var(--text); }
+  dialog::backdrop { background: rgba(15,23,42,.45); backdrop-filter: blur(2px); }
+  .dlg-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+  .dlg-head h3 { margin: 0; font-size: 16px; }
+  .dlg-body { padding: 16px 18px; }
+  .dlg-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border); background: #fafbfc; }
+  #sqlDlg { width: min(900px, 92vw); }
+  #sqlOut { margin: 0; max-height: 60vh; overflow: auto; background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 8px; white-space: pre-wrap; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  #connDlg { width: min(500px, 92vw); }
+  #connDlg label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 600; color: #3b4455; }
+  #connDlg label small { font-weight: 400; color: var(--muted); }
+  .divider { display: flex; align-items: center; gap: 10px; color: var(--faint); font-size: 12px; margin: 14px 0; }
+  .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .form-err { margin-top: 12px; padding: 8px 10px; border-radius: 6px; background: var(--err-soft); color: var(--err); font-size: 13px; white-space: pre-wrap; }
+  .form-err:empty { display: none; }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">
+    <span class="logo"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg></span>
+    DB Data Editor
+  </div>
+  <div class="conn">
+    <div class="conn-status"><span id="connDot" class="dot"></span><span id="connLabel">Not connected</span></div>
+    <div class="row">
+      <button id="changeConn" class="btn sm">Change</button>
+      <button id="disconnect" class="btn sm ghost">Disconnect</button>
+    </div>
+  </div>
+  <div class="side-label">Schema</div>
+  <select id="schemaSel" title="Schema"></select>
+  <div class="side-label">Tables <span id="tableCount"></span></div>
+  <div class="search">
+    <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+    <input id="tableSearch" placeholder="Filter tables…">
+  </div>
+  <ul id="tableList"></ul>
+</aside>
+
+<main id="main" class="no-table">
+  <header>
+    <div>
+      <div id="crumb" class="crumb"></div>
+      <div class="title-row"><h2 id="title">Select a table</h2><span id="noPk" class="tag" hidden>No primary key · insert only</span></div>
+    </div>
+    <div class="toolbar">
+      <div class="group needs-table">
+        <button id="addRow" class="btn"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Add row</button>
+        <button id="delRows" class="btn danger"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>Delete / restore</button>
+      </div>
+      <div class="group needs-table">
+        <label class="btn"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>Upload Excel<input type="file" id="excel" accept=".xlsx,.xls,.csv" hidden></label>
+        <button id="tmpl" class="btn"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Template</button>
+      </div>
+      <div class="group needs-table">
+        <button id="discard" class="btn ghost"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>Discard</button>
+        <button id="preview" class="btn"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg>Preview SQL</button>
+        <button id="save" class="btn primary"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Save<span id="saveCount" class="count" hidden></span></button>
+      </div>
+    </div>
+  </header>
+
+  <div id="status"></div>
+
+  <div id="card" class="card is-empty">
+    <div class="empty">
+      <div class="empty-icon"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg></div>
+      <h3>No table selected</h3>
+      <p>Pick a table from the sidebar to browse, search and edit its rows.</p>
+    </div>
+    <div id="grid"></div>
+    <footer>
+      <div id="changes"></div>
+      <div class="pager">
+        <button id="clearFilters" class="btn sm ghost" hidden><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>Clear filters</button>
+        <span id="pageInfo"></span>
+        <button id="prev" class="btn sm" title="Previous page"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <button id="next" class="btn sm" title="Next page"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
+      </div>
+    </footer>
+  </div>
+</main>
+
+<dialog id="sqlDlg">
+  <div class="dlg-head"><h3 id="sqlTitle">SQL</h3></div>
+  <div class="dlg-body"><pre id="sqlOut"></pre></div>
+  <form method="dialog" class="dlg-foot">
+    <button type="button" id="copySql" class="btn">Copy</button>
+    <button class="btn primary">Close</button>
+  </form>
+</dialog>
+
+<dialog id="connDlg">
+  <form id="connForm" autocomplete="off">
+    <div class="dlg-head"><h3>Connect to PostgreSQL</h3></div>
+    <div class="dlg-body">
+      <label>Connection URL <small>Optional — overrides the fields below</small>
+        <input name="url" placeholder="postgresql://user:pass@host:5432/db?sslmode=require">
+      </label>
+      <div class="divider">or</div>
+      <div class="grid2">
+        <label>Host<input name="host" placeholder="localhost"></label>
+        <label>Port<input name="port" type="number" value="5432"></label>
+        <label>Database<input name="dbname"></label>
+        <label>SSL mode
+          <select name="sslmode">
+            <option>prefer</option><option>require</option><option>verify-full</option><option>disable</option>
+          </select>
+        </label>
+        <label>User<input name="user"></label>
+        <label>Password<input name="password" type="password" autocomplete="new-password"></label>
+      </div>
+      <div id="connErr" class="form-err"></div>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" id="connCancel" class="btn ghost">Cancel</button>
+      <button id="connBtn" class="btn primary">Connect</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const PAGE = 200;
+const $ = id => document.getElementById(id);
+const enc = encodeURIComponent;
+let schema = null, table = null, meta = null, grid = null, offset = 0, total = 0, connected = false;
+let filters = {}, filterEls = {}, loadSeq = 0;
+
+const tUrl = (t, path, qs = '') => `/api/tables/${enc(t)}/${path}?schema=${enc(schema)}${qs}`;
+const rowsUrl = () => tUrl(table, 'rows', `&limit=${PAGE}&offset=${offset}&filters=${enc(JSON.stringify(filters))}`);
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  const body = await res.json();
+  if (res.status === 401) { connected = false; openConnect(); }
+  if (!res.ok) throw body.detail || body;
+  return body;
+}
+const errMsg = e => e.error || e.message || JSON.stringify(e);
+function status(msg, kind = '') { $('status').textContent = msg; $('status').className = kind; }
+const busy = on => $('card').classList.toggle('loading', on);
+
+// ---------- connection ----------
+function openConnect() {
+  if ($('connDlg').open) return;
+  try {
+    const saved = JSON.parse(localStorage.getItem('dbConn') || '{}');
+    for (const [k, v] of Object.entries(saved)) if ($('connForm').elements[k]) $('connForm').elements[k].value = v;
+  } catch {}
+  $('connErr').textContent = '';
+  $('connCancel').hidden = !connected;
+  $('connDlg').showModal();
+}
+
+$('connForm').onsubmit = async e => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(e.target));
+  body.port = Number(body.port) || 5432;
+  $('connErr').textContent = '';
+  $('connBtn').disabled = true;
+  try {
+    const res = await api('/api/connect', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const { password, url, ...remember } = body; // never store secrets in the browser
+    localStorage.setItem('dbConn', JSON.stringify(remember));
+    e.target.elements.password.value = '';
+    e.target.elements.url.value = '';
+    $('connDlg').close();
+    resetGrid();
+    await onConnected(res.label);
+  } catch (err) {
+    $('connErr').textContent = errMsg(err);
+  } finally {
+    $('connBtn').disabled = false;
+  }
+};
+
+$('connDlg').oncancel = e => { if (!connected) e.preventDefault(); };
+$('connCancel').onclick = () => { if (connected) $('connDlg').close(); };
+$('changeConn').onclick = () => { if (confirmDiscard()) openConnect(); };
+
+$('disconnect').onclick = async () => {
+  if (!connected || !confirmDiscard()) return;
+  await api('/api/disconnect', { method: 'POST' });
+  connected = false;
+  resetGrid();
+  $('connLabel').textContent = 'Not connected';
+  $('connDot').classList.remove('on');
+  $('schemaSel').replaceChildren();
+  $('tableList').replaceChildren();
+  $('tableCount').textContent = '';
+  status('');
+  openConnect();
+};
+
+async function onConnected(label) {
+  connected = true;
+  $('connLabel').textContent = label;
+  $('connDot').classList.add('on');
+  try { await loadSchemas(); } catch (e) { status(`Error: ${errMsg(e)}`, 'err'); }
+}
+
+async function loadSchemas() {
+  const list = await api('/api/schemas');
+  $('schemaSel').replaceChildren(...list.map(s => new Option(`${s.name} (${s.tables})`, s.name)));
+  schema = list.some(s => s.name === 'public') ? 'public' : list[0]?.name ?? null;
+  if (schema) $('schemaSel').value = schema;
+  await loadTables();
+}
+
+$('schemaSel').onchange = e => {
+  if (!confirmDiscard()) { e.target.value = schema; return; }
+  schema = e.target.value;
+  resetGrid();
+  loadTables().catch(err => status(`Error: ${errMsg(err)}`, 'err'));
+};
+
+function resetGrid() {
+  if (grid) grid.destroy();
+  grid = null; table = null; meta = null; offset = 0; total = 0; filters = {}; filterEls = {};
+  $('crumb').textContent = '';
+  $('title').textContent = 'Select a table';
+  $('noPk').hidden = true;
+  $('pageInfo').textContent = '';
+  $('card').classList.add('is-empty');
+  $('main').classList.add('no-table');
+  refreshBadge();
+}
+
+// ---------- change tracking ----------
+function collect() {
+  const inserts = [], updates = [], deletes = [];
+  for (const r of grid ? grid.getData() : []) {
+    if (r.__state === 'new') {
+      const row = {};
+      for (const c of meta.columns) {
+        const v = r[c.name];
+        if (!c.readonly && v !== undefined && v !== null && v !== '') row[c.name] = v;
+      }
+      inserts.push(row);
+    } else if (r.__state === 'dirty') {
+      updates.push({ pk: r.__pk, values: Object.fromEntries(r.__changed.map(f => [f, r[f] ?? null])) });
+    } else if (r.__state === 'deleted') {
+      deletes.push({ pk: r.__pk });
+    }
+  }
+  return { inserts, updates, deletes };
+}
+
+function refreshBadge() {
+  const { inserts, updates, deletes } = collect();
+  const n = inserts.length + updates.length + deletes.length;
+  $('saveCount').textContent = n;
+  $('saveCount').hidden = !n;
+  $('save').disabled = $('preview').disabled = $('discard').disabled = !n;
+  $('changes').replaceChildren(...[[inserts.length, 'new', 'new'], [updates.length, 'edited', 'dirty'], [deletes.length, 'deleted', 'deleted']]
+    .filter(([c]) => c)
+    .map(([c, label, cls]) => Object.assign(document.createElement('span'), { className: `chip ${cls}`, textContent: `${c} ${label}` })));
+  return n;
+}
+
+function confirmDiscard() { return !refreshBadge() || confirm('You have unsaved changes. Discard them?'); }
+
+function toRows(rows) {
+  return rows.map(r => ({ ...r, __state: 'clean', __changed: [], __pk: Object.fromEntries(meta.pk.map(k => [k, r[k]])) }));
+}
+
+// ---------- server-side filtering ----------
+// Header inputs don't filter locally; they reload the page from the server with ILIKE over the whole table.
+function filterEditor(cell) {
+  const field = cell.getField(), el = document.createElement('input');
+  el.type = 'search';
+  el.className = 'hf';
+  el.value = filters[field] ?? '';
+  filterEls[field] = el;
+  let timer;
+  el.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => applyFilter(field, el.value.trim()), 400);
+  });
+  return el;
+}
+
+async function applyFilter(field, value) {
+  if ((filters[field] ?? '') === value) return;
+  if (!confirmDiscard()) { filterEls[field].value = filters[field] ?? ''; return; }
+  if (value) filters[field] = value; else delete filters[field];
+  offset = 0;
+  await loadPage();
+}
+
+$('clearFilters').onclick = async () => {
+  if (!Object.keys(filters).length || !confirmDiscard()) return;
+  filters = {};
+  for (const el of Object.values(filterEls)) el.value = '';
+  offset = 0;
+  await loadPage();
+};
+
+// ---------- grid ----------
+function editorFor(c) {
+  if (c.type === 'boolean') return { editor: 'tickCross', editorParams: { tristate: c.nullable }, formatter: 'tickCross', formatterParams: { allowEmpty: true }, hozAlign: 'center' };
+  if (/^(smallint|integer|real|double precision)$/.test(c.type)) return { editor: 'number', hozAlign: 'right' };
+  if (/^(bigint|numeric)/.test(c.type)) return { editor: 'input', hozAlign: 'right' }; // text keeps full precision
+  if (c.type === 'date') return { editor: 'date' };
+  if (/^(text|json|jsonb)$/.test(c.type)) return { editor: 'textarea', formatter: 'plaintext' };
+  return { editor: 'input' };
+}
+
+function canEdit(cell) {
+  const s = cell.getRow().getData().__state;
+  return s === 'new' || (s !== 'deleted' && meta.pk.length > 0);
+}
+
+// Unsaved rows (Add row / Excel upload) always stay on top, in the order they were added,
+// whichever column is sorted and in either direction. Everything else sorts by column type.
+function sorterFor(c) {
+  const byValue = c.type === 'boolean' || /^(smallint|integer|bigint|numeric|real|double precision)/.test(c.type);
+  const key = v => (v === null || v === undefined || v === '' ? -Infinity : Number(v));
+  return (a, b, aRow, bRow, column, dir) => {
+    const an = aRow.getData().__state === 'new', bn = bRow.getData().__state === 'new';
+    // Tabulator swaps a/b for descending sorts, so flip the pin to keep new rows first.
+    if (an !== bn) return (an ? -1 : 1) * (dir === 'asc' ? 1 : -1);
+    if (an) return 0; // both new: stable sort keeps upload order
+    if (byValue) { const x = key(a), y = key(b); return x < y ? -1 : x > y ? 1 : 0; }
+    return String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true, sensitivity: 'base' });
+  };
+}
+
+function buildColumns() {
+  const cols = [{ formatter: 'rowSelection', titleFormatter: 'rowSelection', headerSort: false, hozAlign: 'center', width: 40, frozen: true }];
+  // PK columns first so they can be frozen at the left edge
+  const ordered = [...meta.columns].sort((a, b) => meta.pk.includes(b.name) - meta.pk.includes(a.name));
+  for (const c of ordered) {
+    const isPk = meta.pk.includes(c.name);
+    const required = !c.nullable && c.default === null && !c.readonly;
+    const col = {
+      title: `${c.name}${isPk ? ' 🔑' : ''}${required ? ' *' : ''}`,
+      field: c.name, frozen: isPk, sorter: sorterFor(c),
+      headerFilter: filterEditor, headerFilterLiveFilter: false, headerFilterFunc: () => true, headerFilterPlaceholder: 'Search…',
+      headerTooltip: `${c.type}${c.default ? ` · default ${c.default}` : ''}${c.readonly ? ' · read-only' : ''}`,
+      ...editorFor(c),
+    };
+    if (c.readonly) { delete col.editor; col.cssClass = 'ro'; } else col.editable = canEdit;
+    cols.push(col);
+  }
+  return cols;
+}
+
+function rowFormatter(row) {
+  const d = row.getData(), el = row.getElement();
+  el.classList.remove('new', 'dirty', 'deleted');
+  if (d.__state !== 'clean') el.classList.add(d.__state);
+  for (const cell of row.getCells()) cell.getElement().classList.toggle('changed', d.__changed.includes(cell.getField()));
+}
+
+function onCellEdited(cell) {
+  const row = cell.getRow(), d = row.getData();
+  const done = d.__state === 'new'
+    ? Promise.resolve()
+    : row.update({ __state: 'dirty', __changed: d.__changed.includes(cell.getField()) ? d.__changed : [...d.__changed, cell.getField()] });
+  done.then(() => { row.reformat(); refreshBadge(); });
+}
+
+// ---------- loading ----------
+async function loadTables() {
+  const ul = $('tableList');
+  ul.replaceChildren();
+  $('tableSearch').value = '';
+  $('tableCount').textContent = '';
+  if (!schema) return status('No tables found in this database', 'warn');
+  const names = await api(`/api/tables?schema=${enc(schema)}`);
+  for (const t of names) {
+    const li = document.createElement('li');
+    li.textContent = t;
+    li.title = t;
+    li.onclick = () => openTable(t);
+    ul.appendChild(li);
+  }
+  $('tableCount').textContent = names.length;
+  status('');
+}
+
+async function openTable(name) {
+  if (!confirmDiscard()) return;
+  const seq = ++loadSeq;
+  busy(true);
+  try {
+    const m = await api(tUrl(name, 'meta'));
+    const res = await api(tUrl(name, 'rows', `&limit=${PAGE}&offset=0`));
+    if (seq !== loadSeq) return;
+    table = name; meta = m; offset = 0; total = res.total; filters = {}; filterEls = {};
+    for (const li of $('tableList').children) li.classList.toggle('active', li.textContent === name);
+    $('crumb').textContent = schema;
+    $('title').textContent = name;
+    $('noPk').hidden = meta.pk.length > 0;
+    $('card').classList.remove('is-empty');
+    $('main').classList.remove('no-table');
+    if (grid) grid.destroy();
+    grid = new Tabulator('#grid', {
+      data: toRows(res.rows), columns: buildColumns(), rowFormatter,
+      height: '100%', layout: 'fitDataFill', nestedFieldSeparator: false,
+      selectableRows: 'highlight', placeholder: 'No rows',
+    });
+    grid.on('cellEdited', onCellEdited);
+    afterLoad();
+    status('');
+  } catch (e) {
+    if (seq === loadSeq) status(`Error: ${errMsg(e)}`, 'err');
+  } finally {
+    if (seq === loadSeq) busy(false);
+  }
+}
+
+async function loadPage() {
+  const seq = ++loadSeq;
+  busy(true);
+  try {
+    const res = await api(rowsUrl());
+    if (seq !== loadSeq) return; // a newer filter/page request superseded this one
+    total = res.total;
+    await grid.setData(toRows(res.rows));
+    afterLoad();
+  } catch (e) {
+    if (seq === loadSeq) status(`Error: ${errMsg(e)}`, 'err');
+  } finally {
+    if (seq === loadSeq) busy(false);
+  }
+}
+
+function afterLoad() {
+  const filtered = Object.keys(filters).length > 0;
+  $('pageInfo').textContent = total
+    ? `${(offset + 1).toLocaleString()}–${Math.min(offset + PAGE, total).toLocaleString()} of ${total.toLocaleString()}${filtered ? ' matching' : ''}`
+    : (filtered ? 'No matching rows' : '0 rows');
+  $('prev').disabled = offset <= 0;
+  $('next').disabled = offset + PAGE >= total;
+  $('clearFilters').hidden = !filtered;
+  refreshBadge();
+}
+
+// ---------- toolbar ----------
+$('tableSearch').oninput = e => {
+  const q = e.target.value.toLowerCase();
+  for (const li of $('tableList').children) li.hidden = !li.textContent.toLowerCase().includes(q);
+};
+
+$('addRow').onclick = () => {
+  if (!grid) return;
+  grid.addRow({ __state: 'new', __changed: [] }, true).then(refreshBadge);
+};
+
+$('delRows').onclick = () => {
+  if (!grid) return;
+  const rows = grid.getSelectedRows();
+  if (!rows.length) return status('Select rows using the checkboxes first', 'warn');
+  Promise.all(rows.map(row => {
+    const d = row.getData();
+    if (d.__state === 'new') return row.delete();
+    if (!meta.pk.length) { status('This table has no primary key, so existing rows cannot be deleted', 'warn'); return; }
+    const next = d.__state === 'deleted' ? (d.__changed.length ? 'dirty' : 'clean') : 'deleted';
+    return row.update({ __state: next }).then(() => row.reformat());
+  })).then(() => { grid.deselectRow(); refreshBadge(); });
+};
+
+const pad = n => String(n).padStart(2, '0');
+const fmtDate = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
+  (d.getHours() || d.getMinutes() || d.getSeconds() ? ` ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}` : '');
+
+$('excel').onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file || !grid) return;
+  try {
+    const wb = XLSX.read(await file.arrayBuffer(), { cellDates: true });
+    // Prefer a sheet named like the table, otherwise the first sheet
+    const sheet = wb.SheetNames.find(n => n.toLowerCase() === table.toLowerCase()) || wb.SheetNames[0];
+    const raw = XLSX.utils.sheet_to_json(wb.Sheets[sheet], { defval: null });
+    const colMap = Object.fromEntries(meta.columns.filter(c => !c.readonly).map(c => [c.name.toLowerCase(), c.name]));
+    const headers = raw.length ? Object.keys(raw[0]) : [];
+    const unknown = headers.filter(h => !colMap[h.trim().toLowerCase()]);
+    const rows = raw.map(r => {
+      const o = { __state: 'new', __changed: [] };
+      for (const [h, v] of Object.entries(r)) {
+        const col = colMap[h.trim().toLowerCase()];
+        if (col) o[col] = v instanceof Date ? fmtDate(v) : v;
+      }
+      return o;
+    });
+    await grid.addData(rows, true);
+    refreshBadge();
+    status(`Added ${rows.length} rows from "${sheet}" — review, then Save.` + (unknown.length ? ` Ignored columns: ${unknown.join(', ')}` : ''), unknown.length ? 'warn' : 'ok');
+  } catch (err) { status(`Excel error: ${errMsg(err)}`, 'err'); }
+};
+
+$('tmpl').onclick = () => {
+  if (!meta) return;
+  const ws = XLSX.utils.aoa_to_sheet([meta.columns.filter(c => !c.readonly).map(c => c.name)]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, table.slice(0, 31));
+  XLSX.writeFile(wb, `${table}_template.xlsx`);
+};
+
+$('discard').onclick = () => { if (grid && confirmDiscard()) loadPage(); };
+$('prev').onclick = () => { if (grid && offset > 0 && confirmDiscard()) { offset -= PAGE; loadPage(); } };
+$('next').onclick = () => { if (grid && offset + PAGE < total && confirmDiscard()) { offset += PAGE; loadPage(); } };
+
+function showSql(title, text) {
+  $('sqlTitle').textContent = title;
+  $('sqlOut').textContent = text;
+  $('sqlDlg').showModal();
+}
+$('copySql').onclick = () => navigator.clipboard.writeText($('sqlOut').textContent).then(() => {
+  $('copySql').textContent = 'Copied ✓';
+  setTimeout(() => { $('copySql').textContent = 'Copy'; }, 1500);
+});
+
+async function submit(dryRun) {
+  if (!grid) return;
+  const body = { ...collect(), dry_run: dryRun };
+  if (!body.inserts.length && !body.updates.length && !body.deletes.length) return status('Nothing to save');
+  $('save').disabled = $('preview').disabled = true;
+  busy(true);
+  try {
+    const res = await api(tUrl(table, 'save'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    if (dryRun) {
+      showSql('SQL preview — dry run, nothing committed', res.sql.join(';\n') + ';');
+      status('Dry run OK — validated against the DB, nothing committed', 'ok');
+    } else {
+      const c = res.counts;
+      await loadPage();
+      status(`Committed: ${c.inserted} inserted, ${c.updated} updated, ${c.deleted} deleted`, 'ok');
+    }
+  } catch (err) {
+    status(`Error: ${errMsg(err)} — nothing was committed`, 'err');
+    if (err.sql) showSql(`Failed statement #${err.index + 1}`, `${err.sql};\n\n-- ${err.error}`);
+  } finally {
+    busy(false);
+    refreshBadge();
+  }
+}
+$('preview').onclick = () => submit(true);
+$('save').onclick = () => submit(false);
+
+window.onbeforeunload = e => { if (grid && refreshBadge()) { e.preventDefault(); return ''; } };
+
+// ---------- start ----------
+refreshBadge();
+api('/api/connection')
+  .then(c => c.connected ? onConnected(c.label) : openConnect())
+  .catch(e => status(`Error: ${errMsg(e)}`, 'err'));
+</script>
+</body>
+</html>
